@@ -1,0 +1,43 @@
+{
+  "name": "firststreet-mobile-api",
+  "version": "2.4.7",
+  "description": "Mobile API bridge for FirstStreet Online Banking iOS/Android apps",
+  "main": "server.js",
+  "private": true,
+  "_comment_1": "Created 2014 during the 'we need a mobile app NOW' initiative.",
+  "_comment_2": "Versions below have not been updated. Some have known CVEs.",
+  "_comment_3": "`npm audit` reports 47 vulnerabilities (12 high, 8 critical).",
+  "_comment_4": "We have a Snyk dashboard. We do not look at it.",
+  "scripts": {
+    "start": "node server.js",
+    "start-prod": "NODE_ENV=production node server.js",
+    "test": "mocha test/ --reporter spec",
+    "test-watch": "mocha test/ --reporter spec --watch",
+    "lint": "echo 'TODO: add eslint' && exit 0"
+  },
+  "dependencies": {
+    "express": "4.13.4",
+    "body-parser": "1.15.0",
+    "ibm_db": "2.0.1",
+    "request": "2.72.0",
+    "moment": "2.13.0",
+    "lodash": "4.11.2",
+    "jsonwebtoken": "5.7.0",
+    "bcrypt": "0.8.5",
+    "node-uuid": "1.4.7",
+    "winston": "2.2.0",
+    "express-session": "1.13.0",
+    "cookie-parser": "1.4.1",
+    "underscore": "1.8.3"
+  },
+  "devDependencies": {
+    "mocha": "2.4.5",
+    "should": "8.3.1",
+    "supertest": "1.2.0"
+  },
+  "engines": {
+    "node": ">=0.12.0",
+    "npm": ">=2.0.0"
+  },
+  "_comment_5": "engines.node says >=0.12. We run this on Node 8 in prod. Sometimes 14, depends on the box."
+}

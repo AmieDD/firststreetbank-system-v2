@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE web-app
+    PUBLIC "-//Sun Microsystems, Inc.//DTD Web Application 2.3//EN"
+    "http://java.sun.com/dtd/web-app_2_3.dtd">
+
+<!--
+    web.xml for FirstStreet Online Banking
+    Original: 2004-08-22
+    Last update: 2017-03-08 (added X-Frame-Options filter, partially)
+
+    NOTE: this is the Servlet 2.3 DTD. We've upgraded the app server twice
+          since this was written but never bumped the descriptor version.
+          Some newer container features (like async servlets) won't work.
+          We don't use them anyway.
+-->
+<web-app>
+
+    <display-name>FirstStreet Online Banking</display-name>
+
+    <description>
+        Customer-facing online banking. The "Online Banking - Personal" portal.
+        Business banking is a separate WAR (firststreet-biz.war), built from
+        the same codebase pre-2009 and never re-merged.
+    </description>
+
+    <!-- ========== SESSION CONFIGURATION ========== -->
+    <session-config>
+        <session-timeout>15</session-timeout>
+        <!-- TODO: add cookie-config block when we move to 3.0 DTD. (added 2014, never done.) -->
+    </session-config>
+
+    <!-- ========== STRUTS 1 ACTION SERVLET ========== -->
+    <servlet>
+        <servlet-name>action</servlet-name>
+        <servlet-class>org.apache.struts.action.ActionServlet</servlet-class>
+        <init-param>
+            <param-name>config</param-name>
+            <param-value>/WEB-INF/struts-config.xml</param-value>
+        </init-param>
+        <init-param>
+            <param-name>debug</param-name>
+            <param-value>3</param-value>
+        </init-param>
+        <init-param>
+            <param-name>detail</param-name>
+            <param-value>3</param-value>
+            <!-- detail logging is on. has been since 2004. logs grow ~12GB/day. nobody reads them. -->
+        </init-param>
+        <load-on-startup>1</load-on-startup>
+    </servlet>
+
+    <servlet-mapping>
+        <servlet-name>action</servlet-name>
+        <url-pattern>*.do</url-pattern>
+    </servlet-mapping>
+
+    <!-- ========== ADMIN CONSOLE ========== -->
+    <!--
+        The admin console was added in 2006 for "internal use only".
+        It is reachable from the public internet. It has been since 2006.
+        Mitigated by IP allowlist on the load balancer (LB-1) but NOT on LB-2.
+        See INFOSEC-201, in progress since 2017.
+    -->
+    <servlet>
+        <servlet-name>admin</servlet-name>
+        <servlet-class>com.firststreet.web.admin.AdminConsoleServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>admin</servlet-name>
+        <url-pattern>/admin/*</url-pattern>
+    </servlet-mapping>
+
+    <!-- ========== SECURITY CONSTRAINTS ========== -->
+    <!--
+        Originally we used <security-constraint> declarations here.
+        In 2009 we switched to a custom AuthFilter (because the container's
+        FORM auth couldn't handle the dual auth tables). The constraints
+        below are vestigial. Removing them changes behavior in unknown ways.
+    -->
+    <security-constraint>
+        <web-resource-collection>
+            <web-resource-name>Protected Pages</web-resource-name>
+            <url-pattern>/dashboard/*</url-pattern>
+            <url-pattern>/accounts/*</url-pattern>
+            <url-pattern>/transfers/*</url-pattern>
+            <!-- /admin/* is NOT listed here. yes really. -->
+        </web-resource-collection>
+        <auth-constraint>
+            <role-name>customer</role-name>
+        </auth-constraint>
+    </security-constraint>
+
+    <login-config>
+        <auth-method>FORM</auth-method>
+        <form-login-config>
+            <form-login-page>/login.jsp</form-login-page>
+            <form-error-page>/login_error.jsp</form-error-page>
+        </form-login-config>
+    </login-config>
+
+    <security-role>
+        <role-name>customer</role-name>
+    </security-role>
+
+    <!-- ========== FILTERS ========== -->
+    <filter>
+        <filter-name>AuthFilter</filter-name>
+        <filter-class>com.firststreet.web.AuthFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>AuthFilter</filter-name>
+        <url-pattern>/dashboard/*</url-pattern>
+    </filter-mapping>
+    <filter-mapping>
+        <filter-name>AuthFilter</filter-name>
+        <url-pattern>/accounts/*</url-pattern>
+    </filter-mapping>
+    <filter-mapping>
+        <filter-name>AuthFilter</filter-name>
+        <url-pattern>/transfers/*</url-pattern>
+    </filter-mapping>
+    <!--
+        AuthFilter is NOT mapped to /admin/*.
+        AuthFilter is NOT mapped to /api/* (added 2014 for mobile bridge).
+        AuthFilter is NOT mapped to /reports/* (added 2011 for branch staff).
+        Tracking ticket: INFOSEC-201.
+    -->
+
+    <!-- X-Frame-Options. added 2017 after the audit. only on some pages. -->
+    <filter>
+        <filter-name>FrameOptionsFilter</filter-name>
+        <filter-class>com.firststreet.web.FrameOptionsFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>FrameOptionsFilter</filter-name>
+        <url-pattern>/dashboard/*</url-pattern>
+        <!-- not on /accounts/*. not on /transfers/*. nobody knows why. -->
+    </filter-mapping>
+
+    <!-- ========== ERROR PAGES ========== -->
+    <error-page>
+        <error-code>404</error-code>
+        <location>/error/404.jsp</location>
+    </error-page>
+    <error-page>
+        <error-code>500</error-code>
+        <!-- this page does printStackTrace() to the response. yes really. INFOSEC-419. -->
+        <location>/error/500.jsp</location>
+    </error-page>
+
+    <!-- ========== WELCOME ========== -->
+    <welcome-file-list>
+        <welcome-file>index.jsp</welcome-file>
+        <welcome-file>index.html</welcome-file>
+    </welcome-file-list>
+
+</web-app>

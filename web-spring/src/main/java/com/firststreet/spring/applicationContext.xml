@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    applicationContext.xml
+    Spring 2.5 (yes, 2.5; we never upgraded)
+
+    Created: 2009-07-14
+    Last touched: 2017-11-08 (added the python-fraud-bridge bean that doesn't work)
+
+    Notes:
+      - This file is loaded by ContextLoaderListener via web.xml.
+      - The dataSource bean is duplicated in struts-config.xml plugin.
+        They reference different connection pools. They sometimes
+        deadlock against each other. This is "expected behavior".
+      - There are no @Component scans because the 2009 effort never
+        got to that step. Every bean is wired by hand.
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+                           http://www.springframework.org/schema/spring-beans-2.5.xsd">
+
+    <!-- ====================================================== -->
+    <!-- DATA SOURCE                                             -->
+    <!-- ====================================================== -->
+    <!-- Apache Commons DBCP 1.2.2. EOL. We know.                -->
+    <bean id="dataSource" class="org.apache.commons.dbcp.BasicDataSource"
+          destroy-method="close">
+        <property name="driverClassName" value="com.ibm.db2.jcc.DB2Driver"/>
+        <property name="url" value="jdbc:db2://corebank-prd-01.firststreet.local:50000/COREBANK"/>
+        <property name="username" value="WEBAPP_RW"/>
+        <!-- yes the password is in the XML. yes also in BankConstants.java.
+             they sometimes drift. -->
+        <property name="password" value="Spring2019!"/>
+        <property name="initialSize" value="5"/>
+        <property name="maxActive" value="20"/>
+        <!-- testOnBorrow disabled because "it was slow". leaks stale connections. -->
+        <property name="testOnBorrow" value="false"/>
+        <property name="validationQuery" value="SELECT 1 FROM SYSIBM.SYSDUMMY1"/>
+    </bean>
+
+    <!-- ====================================================== -->
+    <!-- TRANSACTION MANAGER                                     -->
+    <!-- ====================================================== -->
+    <!-- We don't actually USE the transaction manager. Every    -->
+    <!-- controller manages its own transactions manually with   -->
+    <!-- conn.setAutoCommit(false) / conn.commit().              -->
+    <!-- Defined here for the integration tests, which DO use it.-->
+    <bean id="transactionManager"
+          class="org.springframework.jdbc.datasource.DataSourceTransactionManager">
+        <property name="dataSource" ref="dataSource"/>
+    </bean>
+
+    <!-- ====================================================== -->
+    <!-- LEGACY SERVICES                                         -->
+    <!-- ====================================================== -->
+    <bean id="cobolBridgeService" class="com.firststreet.spring.legacy.CobolBridgeServiceImpl">
+        <property name="bridgeDir" value="/var/firststreet/bridge"/>
+        <property name="timeoutSeconds" value="3"/>
+    </bean>
+
+    <!-- This SOAP gateway has been dead since 2018. The bean is still here
+         because removing it makes 14 bean dependencies blow up. -->
+    <bean id="swiftGatewayClient" class="com.firststreet.spring.legacy.SwiftGatewayClientImpl">
+        <property name="endpoint" value="https://swift-gw.firststreet.local:8443/api/v1/"/>
+        <property name="connectTimeoutMs" value="5000"/>
+        <property name="readTimeoutMs" value="30000"/>
+    </bean>
+
+    <!-- ====================================================== -->
+    <!-- 2017: BRIDGE TO PYTHON FRAUD SERVICE                    -->
+    <!-- ====================================================== -->
+    <!-- Originally meant to call the python service for         -->
+    <!-- real-time fraud scoring on web transactions.            -->
+    <!-- The python service is async (nightly batch) so this     -->
+    <!-- bean's calls always time out.                           -->
+    <!-- The bean is wired but only called if                    -->
+    <!-- BankConstants.FEATURE_FRAUD_REALTIME = true.            -->
+    <!-- It is currently false. It has been since 2017.          -->
+    <bean id="fraudBridge" class="com.firststreet.spring.legacy.FraudBridgeImpl">
+        <property name="endpoint" value="http://fraud-svc.firststreet.local:5000/score"/>
+        <property name="apiKey" value="dev-key-not-real-please-replace"/>
+        <!--                          ^^^ said the 2017 commit message.
+                                          this is the prod key. -->
+    </bean>
+
+    <!-- ====================================================== -->
+    <!-- VIEW RESOLVER                                           -->
+    <!-- ====================================================== -->
+    <bean id="viewResolver"
+          class="org.springframework.web.servlet.view.InternalResourceViewResolver">
+        <property name="prefix" value="/WEB-INF/views/"/>
+        <property name="suffix" value=".jsp"/>
+    </bean>
+
+    <!-- ====================================================== -->
+    <!-- DEPRECATED BEANS - DO NOT REMOVE                        -->
+    <!-- ====================================================== -->
+    <!-- The following beans are referenced from XML configs of  -->
+    <!-- subsystems we no longer ship but which the build still  -->
+    <!-- compiles against. Removing them breaks `mvn package`.   -->
+    <bean id="legacyReportEngine"
+          class="com.firststreet.spring.legacy.NoOpReportEngine"/>
+    <bean id="branchSyncTask"
+          class="com.firststreet.spring.legacy.NoOpScheduledTask"/>
+    <bean id="archiveExporter2011"
+          class="com.firststreet.spring.legacy.NoOpExporter"/>
+
+</beans>

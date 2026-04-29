@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE struts-config PUBLIC
+    "-//Apache Software Foundation//DTD Struts Configuration 1.2//EN"
+    "http://jakarta.apache.org/struts/dtds/struts-config_1_2.dtd">
+<!--
+    struts-config.xml
+    Original: 2004-09-22
+    Last meaningful update: 2014-07-30 (added MobileBridgeAction)
+
+    Note: about half of the actions referenced here have been "migrated"
+    to Spring controllers (see web-spring/applicationContext.xml). The
+    Struts entries are still present because:
+      a) some are still wired to JSPs that haven't been moved
+      b) others have integration tests that reference the .do URL
+      c) one is an actual passthrough (MobileBridgeAction) we still use
+-->
+<struts-config>
+
+    <!-- ========== FORM BEANS ========== -->
+    <form-beans>
+        <form-bean name="loginForm"     type="com.firststreet.web.LoginForm"/>
+        <form-bean name="transferForm"  type="com.firststreet.web.TransferForm"/>
+        <form-bean name="profileForm"   type="com.firststreet.web.ProfileForm"/>
+        <form-bean name="contactForm"   type="com.firststreet.web.ContactForm"/>
+        <!-- form bean for an admin tool that hasn't existed since 2009. removing breaks build. -->
+        <form-bean name="adminToolForm" type="com.firststreet.web.admin.AdminToolForm"/>
+    </form-beans>
+
+    <!-- ========== ACTION MAPPINGS ========== -->
+    <action-mappings>
+
+        <!-- ===== Login / Auth ===== -->
+        <action  path="/login"
+                 type="com.firststreet.web.LoginAction"
+                 name="loginForm"
+                 scope="request"
+                 validate="false"
+                 input="/login.jsp">
+            <forward name="dashboard" path="/dashboard/index.jsp"/>
+            <forward name="failure"   path="/login.jsp"/>
+        </action>
+
+        <action  path="/logout"
+                 type="com.firststreet.web.LogoutAction">
+            <forward name="success" path="/login.jsp?out=1"/>
+        </action>
+
+        <!-- ===== Account stuff ===== -->
+        <action  path="/accounts/list"
+                 type="com.firststreet.web.AccountListAction">
+            <forward name="success" path="/accountSummary.jsp"/>
+        </action>
+
+        <action  path="/accounts/detail"
+                 type="com.firststreet.web.AccountDetailAction">
+            <forward name="success" path="/accountDetail.jsp"/>
+        </action>
+
+        <!-- ===== Transfers (legacy - mostly superseded by Spring) ===== -->
+        <!-- this Struts action still exists because the "Recurring Transfer"
+             feature was never migrated. it calls into the same Utils class
+             and writes to the DB directly. -->
+        <action  path="/transfers/recurring"
+                 type="com.firststreet.web.RecurringTransferAction"
+                 name="transferForm"
+                 scope="request"
+                 input="/transfers/recurring.jsp">
+            <forward name="success" path="/transfers/recurring_success.jsp"/>
+            <forward name="failure" path="/transfers/recurring.jsp"/>
+        </action>
+
+        <!-- ===== Mobile bridge ===== -->
+        <!-- this is what mobile-api hits with the X-Mobile-Bridge-Token header.
+             see TransferController for the receiving side. INFOSEC-2017-08. -->
+        <action  path="/mobile/bridge"
+                 type="com.firststreet.web.MobileBridgeAction">
+            <forward name="success" path="/mobile/bridge_response.jsp"/>
+        </action>
+
+        <!-- ===== Profile / Settings ===== -->
+        <action  path="/profile/view"
+                 type="com.firststreet.web.ProfileAction"
+                 name="profileForm"
+                 scope="request">
+            <forward name="success" path="/profile/view.jsp"/>
+        </action>
+
+        <action  path="/profile/update"
+                 type="com.firststreet.web.ProfileUpdateAction"
+                 name="profileForm"
+                 scope="request"
+                 validate="true"
+                 input="/profile/edit.jsp">
+            <forward name="success" path="/profile/view.jsp"/>
+            <forward name="failure" path="/profile/edit.jsp"/>
+        </action>
+
+        <!-- ===== Contact / "secret questions" ===== -->
+        <action  path="/contact/securityQuestions"
+                 type="com.firststreet.web.SecurityQuestionsAction"
+                 name="contactForm"
+                 scope="request">
+            <forward name="success" path="/contact/sq_success.jsp"/>
+        </action>
+
+        <!-- ===== Reports (the unprotected branch tools) ===== -->
+        <action  path="/reports/dailyTotals"
+                 type="com.firststreet.web.reports.DailyTotalsAction">
+            <forward name="success" path="/reports/dailyTotals.jsp"/>
+        </action>
+
+        <action  path="/reports/exceptions"
+                 type="com.firststreet.web.reports.ExceptionsAction">
+            <forward name="success" path="/reports/exceptions.jsp"/>
+        </action>
+
+    </action-mappings>
+
+    <!-- ========== MESSAGE RESOURCES ========== -->
+    <message-resources parameter="com.firststreet.web.ApplicationResources"/>
+
+    <!-- ========== PLUG-INS ========== -->
+    <!-- this Tiles plug-in is configured but never actually used.
+         removing it breaks deployment (Tomcat references it on startup). -->
+    <plug-in className="org.apache.struts.tiles.TilesPlugin">
+        <set-property property="definitions-config" value="/WEB-INF/tiles-defs.xml"/>
+        <set-property property="moduleAware"        value="true"/>
+        <set-property property="definitions-parser-validate" value="true"/>
+    </plug-in>
+
+</struts-config>

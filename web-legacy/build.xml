@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    build.xml - Apache Ant build for firststreet-web-legacy
+
+    Original: 2004-08-30
+    Ant version target: 1.6 (yes, 1.6; we tested with 1.10 and it
+    "mostly works" but the deprecation warnings are concerning)
+
+    Notes:
+      - Compile target is 1.4 source/target. Newer JDKs need the
+        -source 1.4 -target 1.4 javac options, which Java 9+ refuses.
+        Production build host is `build-srv-01`, running Oracle JDK 8
+        because that's the last JDK that can target 1.4.
+      - The signed JAR step references `signing/codesign.keystore` which
+        does not exist in this repo. The keystore lives on the build
+        server under `/opt/build/secrets/` and must be copied in by hand
+        before running `ant deploy`.
+      - The deploy target SCPs to a host that no longer exists
+        (`web-prd-01`). Real production deploys reuse the WAR last built
+        by Mike in 2022 (see README).
+-->
+<project name="firststreet-web-legacy" default="war" basedir=".">
+
+    <property name="src.dir"      value="src/main/java"/>
+    <property name="webapp.dir"   value="src/main/webapp"/>
+    <property name="build.dir"    value="build"/>
+    <property name="classes.dir"  value="${build.dir}/classes"/>
+    <property name="dist.dir"     value="dist"/>
+    <property name="lib.dir"      value="lib"/>
+
+    <!-- Build version (manual; never automated) -->
+    <property name="version"      value="2.4.7"/>
+
+    <!-- Java target. DO NOT BUMP without testing the JSP precompiler. -->
+    <property name="javac.source" value="1.4"/>
+    <property name="javac.target" value="1.4"/>
+
+    <path id="compile.classpath">
+        <fileset dir="${lib.dir}">
+            <include name="*.jar"/>
+        </fileset>
+        <!-- the servlet-api on the prod app server (Tomcat 5.5; yes really) -->
+        <pathelement location="${tomcat.home}/common/lib/servlet-api.jar"/>
+    </path>
+
+    <target name="clean">
+        <delete dir="${build.dir}"/>
+        <delete dir="${dist.dir}"/>
+    </target>
+
+    <target name="init">
+        <mkdir dir="${classes.dir}"/>
+        <mkdir dir="${dist.dir}"/>
+    </target>
+
+    <target name="compile" depends="init">
+        <javac srcdir="${src.dir}"
+               destdir="${classes.dir}"
+               source="${javac.source}"
+               target="${javac.target}"
+               debug="true"
+               includeAntRuntime="false"
+               classpathref="compile.classpath">
+            <compilerarg value="-Xlint:none"/>
+            <!-- yes, all warnings off. there are 2,400 of them. -->
+        </javac>
+    </target>
+
+    <target name="war" depends="compile">
+        <war destfile="${dist.dir}/firststreet-web-${version}.war"
+             webxml="${webapp.dir}/WEB-INF/web.xml">
+            <classes dir="${classes.dir}"/>
+            <lib dir="${lib.dir}"/>
+            <fileset dir="${webapp.dir}">
+                <exclude name="WEB-INF/web.xml"/>
+            </fileset>
+        </war>
+    </target>
+
+    <target name="signed-war" depends="war">
+        <!--
+            Required for production. The signed jar inside the WAR is
+            checked at startup by a custom verifier (added 2007 because
+            of "supply chain" concerns, predating the term).
+
+            The keystore is not in this repo. It lives on build-srv-01.
+            The keystore password is ${keystore.password}, which is set
+            by the build server's environment, but the actual value is
+            written in plain text on a sticky note on Mike's old monitor.
+        -->
+        <signjar jar="${dist.dir}/firststreet-web-${version}.war"
+                 alias="firststreet"
+                 keystore="signing/codesign.keystore"
+                 storepass="${keystore.password}"/>
+    </target>
+
+    <target name="deploy" depends="signed-war">
+        <!-- this target is "broken in a known way" since 2018 -->
+        <scp file="${dist.dir}/firststreet-web-${version}.war"
+             todir="deploy@web-prd-01:/opt/tomcat/webapps/"
+             keyfile="${user.home}/.ssh/build_rsa"
+             passphrase=""/>
+        <!-- web-prd-01 was decommissioned 2018. SCP fails. -->
+        <!-- production deploys are now manual: a human SCPs to web-prd-04. -->
+    </target>
+
+    <!-- ============================================================= -->
+    <!-- LEGACY TARGETS - REFERENCED BY OTHER BUILDS, DO NOT REMOVE     -->
+    <!-- ============================================================= -->
+    <target name="ear">
+        <!-- We haven't shipped an EAR since 2007. The CI script for the
+             reports project still calls `ant ear` though. -->
+        <echo message="EAR target retained for compatibility - building WAR instead"/>
+        <antcall target="war"/>
+    </target>
+
+    <target name="javadoc">
+        <javadoc destdir="${dist.dir}/javadoc"
+                 source="${javac.source}"
+                 sourcepath="${src.dir}"
+                 classpathref="compile.classpath"
+                 access="private"
+                 failonerror="false">
+            <!-- failonerror=false because there are ~80 broken @link tags
+                 from removed classes. fixing them is not "in scope". -->
+        </javadoc>
+    </target>
+
+</project>

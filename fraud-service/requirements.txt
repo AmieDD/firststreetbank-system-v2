@@ -1,0 +1,10 @@
+# FirstStreet fraud-service - frozen 2019-03-04
+# DO NOT update without QA cycle. (no QA cycles have been run since 2020.)
+ibm-db==3.0.1
+ibm-db-sa==0.3.6
+# scikit-learn was the original plan. removed when we descoped ML in 2019.
+# scikit-learn==0.20.3
+# numpy==1.16.2
+# pandas==0.24.1
+python-dateutil==2.7.5
+# logging is done with stdlib. no winston-equivalent here.
