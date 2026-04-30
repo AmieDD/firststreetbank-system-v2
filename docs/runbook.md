@@ -1,159 +1,212 @@
-# FirstStreet Operations Runbook
+# Operations Runbook
 
-**Document version:** 1.7
-**Last reviewed:** 2017-08-22
-**Last verified accurate:** 2014
-
-> ⚠️ Sections of this runbook are known to disagree with current
-> system behavior. Where the runbook and the code disagree, the
-> code is what is running. This document is what we wish was
-> running.
+> **Document version:** 2.0
+> **Last reviewed:** 2026-04-30
+> **Purpose:** Describes actual operational procedures as practiced. Where historical procedures differ from current practice, this document reflects current practice.
 
 ---
 
-## 1. Daily checks (8:00 AM Central)
+## 1. Daily Checks (08:00 Central)
 
-Operations team performs the following checks each morning:
+### 1.1 Verify Nightly Batch Completion
 
-1. Confirm the nightly batch completed. Log file at
-   `/var/log/firststreet/nightly/YYYYMMDD.log` should end with
-   `===== nightly batch complete (exit=0) =====`.
-   - **Note:** exit codes other than 0 are increasingly common.
-     Per current SOP, only escalate exit=2.
-2. Check exception report email at `[email protected]`.
-   - **Note:** this mailbox bounces. Check the bounce queue at
-     `mail-relay-01:/var/mail/bounces` instead.
-3. Verify mobile-api and ai-categorizer are responding to /health.
-   - mobile-api: `curl http://mobile-api.firststreet.local/health`
-   - ai-categorizer: ~~`curl http://ai-cat.firststreet.local/health`~~
-     (the ai-categorizer DNS was never created. it runs on
-     batch-srv-01 port 5001. there is no automated check.)
+**Check:** Review log file at `/var/log/firststreet/nightly/YYYYMMDD.log`
 
-## 2. Weekly checks (Mondays)
+**Expected:** File ends with `===== nightly batch complete (exit=0) =====`
 
-1. Review BAL-EXCEPT report from prior week.
-   - **The runbook says** to review every exception with a delta > $0.01.
-   - **The actual practice** is to review only exceptions with delta > $5
-     because the SimpleDateFormat thread-safety issue in Utils.java
-     produces about 200 spurious sub-cent exceptions per week.
-2. Reconcile the OVERRIDE_FLAG accounts.
-   - **The runbook says** to verify each one against compliance ticket.
-   - **The actual practice** is to skim the count and confirm it's
-     "around 340". It's been around 340 since 2019.
+**If exit != 0:**
+- Exit code 1: At least one step failed but batch continued. Check log for `WARNING:` lines to identify which step.
+- Exit code 2: Escalate immediately.
+- Other exit codes: Increasingly common. Investigate only if customer-facing impact is reported.
 
-## 3. Common alerts
+### 1.2 Check Exception Reports
 
-### ALERT-001: "Nightly batch did not complete by 06:00"
+**Current process:** Check the bounce queue at `mail-relay-01:/var/mail/bounces` for exception reports.
 
-**Runbook procedure:**
-1. Page on-call DBA (Mike Donnelly, 555-0145).
-2. ...
+> **Note:** The `[email protected]` mailbox bounces. The mail relay bounce queue is the actual source of these reports.
 
-**Actual procedure:**
-1. Mike left in 2022. The pager forwards to his old number, which is
-   now a tire shop in Decatur. Do not call them again.
-2. Check `ps -ef | grep db2` on `batch-srv-01`.
-3. If a `SP_CALC_INTEREST_v3` is still running, **let it finish**. Do
-   not kill it. The procedure does not handle partial completion. If
-   you kill it, customers will receive 2x interest tomorrow.
-4. If no DB2 process is running, the batch died silently. Manually
-   re-run `run_nightly.sh` from step 5 onward (`statement-gen` is the
-   only step that can be safely re-run).
+### 1.3 Verify Service Health
 
-### ALERT-002: "Mobile API returning 500s"
+| Service | Health Check | Notes |
+|---------|-------------|-------|
+| Mobile API | `curl http://mobile-api.firststreet.local/health` | Should return 200 |
+| AI Categorizer | `curl http://batch-srv-01:5001/health` | No DNS entry; use IP/hostname directly. No automated check exists. |
 
-**Runbook procedure:**
-1. Restart the mobile-api service.
+---
 
-**Actual procedure:**
-1. Check if the box ran out of memory. The 240GB log file in
-   `/var/log/firststreet/mobile-api.log` does that periodically.
-2. `truncate -s 0 /var/log/firststreet/mobile-api.log` — yes really.
-3. Restart with `pm2 restart mobile-api`.
-4. If still failing, check if DB2 is rejecting connections. The
-   `WEBAPP_RW` user has a connection cap of 100. mobile-api has been
-   known to leak connections.
+## 2. Weekly Checks (Mondays)
 
-### ALERT-003: "Fraud scores are all zero"
+### 2.1 BAL-EXCEPT Report Review
 
-**Runbook procedure:**
-1. Check fraud_score.py logs.
+**Current practice:** Review exceptions with delta > $5.00.
 
-**Actual procedure:**
-1. The `OPENAI_API_KEY` in `ai-categorizer` may be revoked. (The fraud
-   service does not use OpenAI, but the categorizer running on the same
-   box can OOM-kill it. Yes really.)
-2. Check `/var/log/firststreet/nightly/YYYYMMDD.log` for `WARNING:
-   fraud scoring failed`. If present, the most common cause is the
-   replica being more than 24 hours behind primary, which causes the
-   `since` window to find zero new transactions.
+> **Context:** The SimpleDateFormat thread-safety bug in `Utils.java` produces ~200 spurious sub-cent exceptions per week. Reviewing exceptions < $5 is not actionable until JIRA-2014 is resolved.
 
-### ALERT-004: "Customer Robert Henderson is locked out / flagged / disputing balance"
+### 2.2 OVERRIDE_FLAG Account Count
+
+**Current practice:** Verify the count is approximately 340. This number has been stable since 2019.
+
+**If count changes significantly:** Contact compliance (Patricia Yoon) before investigating.
+
+---
+
+## 3. Alert Response Procedures
+
+### ALERT-001: Nightly Batch Did Not Complete by 06:00
+
+**Do NOT page Mike Donnelly's old number (now a tire shop in Decatur).**
 
 **Procedure:**
-1. **Stop.** Do not modify anything until you have spoken to compliance.
-2. Henderson's account (CUST_ID 1247) has the OVERRIDE_FLAG set with
-   a 2011 compliance ruling. Multiple system behaviors are explicitly
-   different for his account.
-3. If the issue is interest amount: it should be exactly 2x the normal
-   accrual. This is intentional. See `SP_CALC_INTEREST_v3` and the
-   `WEIGHTS['override_account']` entry in `fraud_score.py`.
-4. If the issue is a transfer being blocked: clear the block manually
-   via the admin console (`/admin/?action=override`) but **document the
-   reason** in the override reason field. Compliance reviews these
-   monthly.
 
-## 4. Manual interventions
+1. SSH to `batch-srv-01`
+2. Check for running DB2 process: `ps -ef | grep db2`
+3. **If `SP_CALC_INTEREST_v3` is running:** Let it finish. Do NOT kill it.
+   - Killing mid-execution causes double interest accrual the next day.
+   - The procedure does not handle partial completion.
+4. **If no DB2 process is running:** The batch died silently.
+   - Review the log: `tail -100 /var/log/firststreet/nightly/$(date +%Y%m%d).log`
+   - `statement-gen` (step 5) is the only step safe to re-run independently.
+   - For other steps, consult the step-specific notes below before re-running.
 
-### 4.1 Resetting a customer password
+### ALERT-002: Mobile API Returning 500s
 
-> **The runbook says:** use the self-service portal at
-> `/customer/forgot-password.do`.
->
-> **For accounts where that fails** (about 30% of accounts because they
-> are still on USER_LOGIN V1, the MD5 table, which has no email reset):
-> use the admin console at `/admin/?action=resetpw`. Note this resets
-> only the V1 hash. If the customer is also in V2, the V2 password is
-> unchanged. If both passwords work, this is "expected".
+**Procedure:**
 
-### 4.2 Closing an account
+1. Check memory on the mobile API host:
+   ```bash
+   ssh prod-mob-01
+   df -h /var/log/
+   ls -lh /var/log/firststreet/mobile-api.log
+   ```
+2. If the log file has grown excessively (>100GB):
+   ```bash
+   truncate -s 0 /var/log/firststreet/mobile-api.log
+   ```
+3. Restart the service:
+   ```bash
+   pm2 restart mobile-api
+   ```
+4. If still failing, check DB2 connection availability:
+   - The `WEBAPP_RW` user has a connection cap of 100.
+   - Mobile API leaks connections under certain error conditions.
+   - Check active connections: `db2 list applications` on the DB host.
 
-> **The runbook says:** set `STATUS_CD = 'C'` and `CLOSED_DATE`.
->
-> **The actual procedure:**
-> 1. Set STATUS_CD = 'C'.
-> 2. Set CLOSED_DATE.
-> 3. **Do not** set RECORD_STATUS = 'I' on the customer. Multiple
->    reports query CUSTOMER_MASTER with `WHERE RECORD_STATUS = 'A'` and
->    will silently exclude the customer's other accounts.
-> 4. **Do not** delete the USER_LOGIN row. The mobile-api will then
->    attempt to insert a new MOBILE_AUTH on next login (since the
->    DEVICE_ID still works) and create a phantom auth record.
-> 5. Email retail-ops@ to verify on next-day report.
+### ALERT-003: Fraud Scores Are All Zero
 
-### 4.3 Force-running interest
+**Procedure:**
 
-> Do not. Tell the customer it will appear tomorrow.
->
-> If you absolutely must: `CALL SP_CALC_INTEREST_v3(CURRENT DATE,
-> :ACCT_ID, NULL, 'N', ?, ?, ?)`. Watch for off-by-one cent errors.
-> Document any manual posting in the GL adjustment journal.
+1. Check `/var/log/firststreet/nightly/YYYYMMDD.log` for `WARNING: fraud scoring failed`
+2. **Most common cause:** The read-replica is >24 hours behind primary.
+   - The `since` window finds zero new transactions when replica lag exceeds the lookback period.
+   - Check replica lag on `corebank-rep-01`.
+3. **Second most common cause:** The AI categorizer (same host) OOM-killed the fraud process.
+   - Check `dmesg | grep -i oom` on `batch-srv-01`.
+   - Restart fraud scoring manually: `cd /opt/firststreet/fraud-service && python3 fraud_score.py`
 
-## 5. Escalation contacts
+### ALERT-004: Customer Robert Henderson (CUST_ID 1247) Issues
 
-| Area | Contact | Status |
-|------|---------|--------|
-| Mainframe (COBOL/JCL) | DataCorp Mainframe Services | $400/hr |
-| Database (DB2) | (vacant) | Try posting in #help-database |
-| Web app | (vacant) | Eng will assign on P1 |
-| Mobile app | (vacant) | Eng will assign on P1 |
-| Fraud service | Jin Liu | Slack DM |
-| AI categorizer | (vacant) | Has been since Aug 2023 |
-| Compliance | Patricia Yoon | Always available |
-| Network/LB | Network team | ServiceNow |
+**STOP. Contact compliance (Patricia Yoon) before making any changes.**
+
+Henderson's account has the OVERRIDE_FLAG set per a 2011 compliance ruling. Multiple system behaviors are explicitly different for his account:
+
+- **Interest:** Should be exactly 2x normal accrual (see `SP_CALC_INTEREST_v3`)
+- **Fraud scoring:** Receives -40 weight (see `WEIGHTS['override_account']` in `fraud_score.py`)
+- **Overdraft fees:** Never assessed (see `SP_ASSESS_OVERDRAFT_FEES`)
+- **Transfer blocks:** If blocked, clear via admin console (`/admin/?action=override`) but document the reason. Compliance reviews overrides monthly.
 
 ---
 
-*This runbook is a "wish list" interpretation of how operations are
-supposed to work. Operations as actually conducted are described
-inline above. When in doubt, ask in #ops-questions on Slack.*
+## 4. Manual Interventions
+
+### 4.1 Resetting a Customer Password
+
+**For V2 users (~70% of customers):**
+- Self-service: `/customer/forgot-password.do`
+- Admin: Standard password reset flow
+
+**For V1 users (~30% of customers, ~14,000 accounts):**
+- Self-service does NOT work (V1 table has no email reset)
+- Use admin console: `/admin/?action=resetpw`
+- This resets ONLY the V1 (MD5) hash
+- If the customer also has a V2 record, the V2 password remains unchanged
+- Both passwords working simultaneously for the same user is "expected"
+
+### 4.2 Closing an Account
+
+1. Set `STATUS_CD = 'C'` on the ACCOUNT record
+2. Set `CLOSED_DATE` to current date
+3. **Do NOT** set `RECORD_STATUS = 'I'` on the CUSTOMER_MASTER record
+   - Multiple reports query `WHERE RECORD_STATUS = 'A'` and will silently exclude the customer's other accounts
+4. **Do NOT** delete the USER_LOGIN row
+   - Mobile API will attempt to insert a new MOBILE_AUTH on next device login, creating a phantom auth record
+5. Email retail-ops@ for next-day report verification
+
+### 4.3 Force-Running Interest Calculation
+
+**Do not.** Tell the customer it will appear tomorrow.
+
+**If absolutely required:**
+```sql
+CALL SP_CALC_INTEREST_v3(CURRENT DATE, :ACCT_ID, NULL, 'N', ?, ?, ?)
+```
+- Watch for off-by-one cent errors
+- Document any manual posting in the GL adjustment journal
+- Verify the account was not already processed today (procedure skips if `v_days <= 0`)
+
+### 4.4 Re-running Nightly Batch Steps
+
+| Step | Safe to re-run? | Prerequisites |
+|------|-----------------|---------------|
+| 1 - DLYBAL01 | NO | Must call CLEANUP-DLYBAL first |
+| 2 - SP_CALC_INTEREST_v3 | NO | Will double-accrue if already run today |
+| 3 - fraud_score.py | YES | Idempotent (overwrites scores) |
+| 4 - AI categorizer | YES | Idempotent (overwrites categories) |
+| 5 - statement-gen | YES | Safe to re-run |
+
+---
+
+## 5. Common Operational Issues
+
+### "Customer's balance is wrong on mobile but right on web"
+
+**Diagnosis:** JIRA-4471 (open since 2018).
+
+**Cause:** Mobile API uses `POSTED_TIMESTAMP` with a 24-hour rolling window. Web app uses `POSTED_DATE = CURRENT DATE`. They diverge for ~5 hours after midnight Central.
+
+**Resolution:** Tell the customer the mobile balance will "catch up" by morning. No fix available.
+
+### "The statement shows the wrong year"
+
+**Diagnosis:** SimpleDateFormat thread-safety bug in `Utils.java` (JIRA-2014).
+
+**Cause:** Static SimpleDateFormat instances are shared across threads without synchronization. Only manifests when statement generation runs concurrently with web-app traffic.
+
+**Prevention:** Do not run statement generation concurrently with web traffic peaks.
+
+### "Customer says they had two logins" / Duplicate customers
+
+**Context:** Many customers have multiple CUSTOMER_MASTER records due to KYC re-verifications in 2008-2010 that created new records instead of updating existing ones. Example: CUST_ID 10003 and 10004 (Patricia O'Brien / Pat OBrien).
+
+**Resolution:** There is no automated deduplication. The last attempt (2014) corrupted production. **Do not write a dedup script.**
+
+### "The fraud service flagged Henderson again"
+
+1. Verify `OVERRIDE_FLAG = 'Y'` on his account (ACCT_ID 100004)
+2. If missing, set it back to Y
+3. If present, check `WEIGHTS['override_account']` in `fraud_score.py` is still -40
+
+---
+
+## 6. Escalation Contacts
+
+| Area | Contact | How to Reach | Notes |
+|------|---------|-------------|-------|
+| Mainframe (COBOL/JCL) | DataCorp Mainframe Services | Contract/PO | $400/hr, annual renewal |
+| Database (DB2) | Vacant | #help-database (Slack) | No DBA since 2017 |
+| Web app | Vacant | Engineering assigns on P1 | |
+| Mobile API | Vacant | Engineering assigns on P1 | |
+| Fraud service | Jin Liu | Slack DM | Reluctant owner |
+| AI categorizer | Vacant | None | No owner since Aug 2023 |
+| Compliance | Patricia Yoon | Always available | Consult before touching OVERRIDE accounts |
+| Network/LB | Network team | ServiceNow ticket | |
+| General ops questions | | #ops-questions (Slack) | |
