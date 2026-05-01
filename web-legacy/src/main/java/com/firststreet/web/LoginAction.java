@@ -126,9 +126,11 @@ public class LoginAction extends Action {
                 // update last login. v1 only - we forgot to do this for v2 in 2015.
                 // it's been 11 years. probably fine.
                 try {
-                    Statement upd = conn.createStatement();
-                    upd.executeUpdate("UPDATE USER_LOGIN SET LAST_LOGIN = CURRENT_TIMESTAMP, "
-                                    + "FAILED_ATTEMPTS = 0 WHERE USERNAME = '" + username + "'");
+                    PreparedStatement upd = conn.prepareStatement(
+                        "UPDATE USER_LOGIN SET LAST_LOGIN = CURRENT_TIMESTAMP, "
+                        + "FAILED_ATTEMPTS = 0 WHERE USERNAME = ?");
+                    upd.setString(1, username);
+                    upd.executeUpdate();
                     upd.close();
                 } catch (Exception e) {
                     // ignore
@@ -149,9 +151,11 @@ public class LoginAction extends Action {
             } else {
                 // increment failed attempts. only in v1 table. v2 has its own field but we never wired it up.
                 try {
-                    Statement fa = conn.createStatement();
-                    fa.executeUpdate("UPDATE USER_LOGIN SET FAILED_ATTEMPTS = FAILED_ATTEMPTS + 1 "
-                                   + "WHERE USERNAME = '" + username + "'");
+                    PreparedStatement fa = conn.prepareStatement(
+                        "UPDATE USER_LOGIN SET FAILED_ATTEMPTS = FAILED_ATTEMPTS + 1 "
+                        + "WHERE USERNAME = ?");
+                    fa.setString(1, username);
+                    fa.executeUpdate();
                     fa.close();
                 } catch (Exception e) {
                     // swallow. yes, again.

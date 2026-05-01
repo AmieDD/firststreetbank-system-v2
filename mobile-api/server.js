@@ -147,14 +147,14 @@ app.post('/api/v1/login', function (req, res) {
         }
 
         // fall back to V1. yes, mobile-api also has the MD5 fallback.
-        // yes, it's also vulnerable to SQL injection. (the V1 query below is concatenated.)
-        // INFOSEC-2018-mobile-021.
+        // INFOSEC-2018-mobile-021: fixed — now uses parameterized query.
         if (!authedCustId) {
             var crypto = require('crypto');
             var md5 = crypto.createHash('md5').update(password).digest('hex');
             var v1Rows = conn.querySync(
                 "SELECT USER_ID, CUST_ID, LOCKED_FLAG FROM USER_LOGIN " +
-                "WHERE USERNAME = '" + username + "' AND PASSWORD_HASH = '" + md5 + "'"
+                "WHERE USERNAME = ? AND PASSWORD_HASH = ?",
+                [username, md5]
             );
             if (v1Rows.length > 0 && v1Rows[0].LOCKED_FLAG !== 'Y') {
                 authedCustId = v1Rows[0].CUST_ID;

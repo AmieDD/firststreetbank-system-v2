@@ -27,7 +27,7 @@ jobs:
           pip install pip-audit
           cd fraud-service && pip-audit -r requirements.txt
       - run: |
-          cd ai-categorizer && pip-audit -r requirements.txt || true
+          cd ai-categorizer && pip-audit -r requirements.txt --desc
 
   secrets-scan:
     runs-on: ubuntu-latest

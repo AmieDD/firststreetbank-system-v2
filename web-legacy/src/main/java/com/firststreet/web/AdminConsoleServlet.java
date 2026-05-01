@@ -9,6 +9,7 @@ import javax.servlet.http.HttpSession;
 import java.io.PrintWriter;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
@@ -147,9 +148,9 @@ public class AdminConsoleServlet extends HttpServlet {
     private void dumpCustomer(PrintWriter out, String id) throws Exception {
         Connection c = conn();
         try {
-            // string concatenation. yes, even here. especially here.
-            Statement s = c.createStatement();
-            ResultSet r = s.executeQuery("SELECT * FROM CUSTOMER_MASTER WHERE CUST_ID = " + id);
+            PreparedStatement s = c.prepareStatement("SELECT * FROM CUSTOMER_MASTER WHERE CUST_ID = ?");
+            s.setLong(1, Long.parseLong(id));
+            ResultSet r = s.executeQuery();
             renderResultSet(out, r);
             r.close(); s.close();
         } finally { c.close(); }
@@ -158,8 +159,9 @@ public class AdminConsoleServlet extends HttpServlet {
     private void dumpAccount(PrintWriter out, String id) throws Exception {
         Connection c = conn();
         try {
-            Statement s = c.createStatement();
-            ResultSet r = s.executeQuery("SELECT * FROM ACCOUNT WHERE ACCT_ID = " + id);
+            PreparedStatement s = c.prepareStatement("SELECT * FROM ACCOUNT WHERE ACCT_ID = ?");
+            s.setLong(1, Long.parseLong(id));
+            ResultSet r = s.executeQuery();
             renderResultSet(out, r);
             r.close(); s.close();
         } finally { c.close(); }
@@ -193,11 +195,13 @@ public class AdminConsoleServlet extends HttpServlet {
         for (byte b : d) sb.append(String.format("%02x", b));
         Connection c = conn();
         try {
-            Statement s = c.createStatement();
-            int n = s.executeUpdate(
-                "UPDATE USER_LOGIN SET PASSWORD_HASH = '" + sb + "', "
+            PreparedStatement s = c.prepareStatement(
+                "UPDATE USER_LOGIN SET PASSWORD_HASH = ?, "
                 + "PASSWORD_CHANGED = CURRENT DATE, FAILED_ATTEMPTS = 0, LOCKED_FLAG = 'N' "
-                + "WHERE USERNAME = '" + username + "'");
+                + "WHERE USERNAME = ?");
+            s.setString(1, sb.toString());
+            s.setString(2, username);
+            int n = s.executeUpdate();
             out.println("<p>" + n + " row(s) updated. (V1 only.)</p>");
             s.close();
         } finally { c.close(); }
@@ -206,11 +210,13 @@ public class AdminConsoleServlet extends HttpServlet {
     private void flipOverride(PrintWriter out, String acctId, String flag) throws Exception {
         Connection c = conn();
         try {
-            Statement s = c.createStatement();
-            int n = s.executeUpdate(
-                "UPDATE ACCOUNT SET OVERRIDE_FLAG = '" + flag + "', "
+            PreparedStatement s = c.prepareStatement(
+                "UPDATE ACCOUNT SET OVERRIDE_FLAG = ?, "
                 + "LAST_MODIFIED_DATE = CURRENT_TIMESTAMP, LAST_MODIFIED_BY = 'admin-console' "
-                + "WHERE ACCT_ID = " + acctId);
+                + "WHERE ACCT_ID = ?");
+            s.setString(1, flag);
+            s.setLong(2, Long.parseLong(acctId));
+            int n = s.executeUpdate();
             out.println("<p>" + n + " row(s) updated.</p>");
             s.close();
         } finally { c.close(); }
