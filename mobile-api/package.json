@@ -16,19 +16,18 @@
     "lint": "echo 'TODO: add eslint' && exit 0"
   },
   "dependencies": {
-    "express": "4.13.4",
-    "body-parser": "1.15.0",
-    "ibm_db": "2.0.1",
+    "express": "^4.21.0",
+    "body-parser": "^1.20.3",
+    "ibm_db": "^3.2.4",
     "request": "2.72.0",
-    "moment": "2.13.0",
-    "lodash": "4.11.2",
-    "jsonwebtoken": "5.7.0",
-    "bcrypt": "0.8.5",
-    "node-uuid": "1.4.7",
-    "winston": "2.2.0",
+    "moment": "^2.30.1",
+    "lodash": "^4.17.21",
+    "jsonwebtoken": "^9.0.2",
+    "bcrypt": "^5.1.1",
+    "uuid": "^10.0.0",
+    "winston": "^3.14.0",
     "express-session": "1.13.0",
-    "cookie-parser": "1.4.1",
-    "underscore": "1.8.3"
+    "cookie-parser": "1.4.1"
   },
   "devDependencies": {
     "mocha": "2.4.5",

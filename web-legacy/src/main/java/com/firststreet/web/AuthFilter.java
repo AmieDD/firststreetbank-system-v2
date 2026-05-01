@@ -3,6 +3,7 @@ package com.firststreet.web;
 import javax.servlet.*;
 import javax.servlet.http.*;
 import java.io.IOException;
+import java.sql.*;
 
 /**
  * AuthFilter.java
@@ -87,6 +88,45 @@ public class AuthFilter implements Filter {
         //     return;
         // }
 
+        // IDOR protection: verify customer owns the requested account
+        Long custId = (Long) userObj;
+        String acctIdParam = request.getParameter("acct_id");
+        if (acctIdParam == null) acctIdParam = request.getParameter("id");
+        if (acctIdParam == null) acctIdParam = request.getParameter("account");
+
+        if (acctIdParam != null) {
+            if (!verifyAccountOwnership(custId, acctIdParam)) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
+                return;
+            }
+        }
+
         chain.doFilter(req, res);
+    }
+
+    private boolean verifyAccountOwnership(Long custId, String acctIdParam) {
+        Connection conn = null;
+        try {
+            long acctId = Long.parseLong(acctIdParam);
+            Class.forName(BankConstants.DB_DRIVER);
+            conn = DriverManager.getConnection(
+                BankConstants.DB_URL, BankConstants.DB_USER, BankConstants.DB_PASSWORD);
+            PreparedStatement ps = conn.prepareStatement(
+                "SELECT 1 FROM ACCOUNT WHERE ACCT_ID = ? AND CUST_ID = ?");
+            ps.setLong(1, acctId);
+            ps.setLong(2, custId);
+            ResultSet rs = ps.executeQuery();
+            boolean owns = rs.next();
+            rs.close();
+            ps.close();
+            return owns;
+        } catch (NumberFormatException e) {
+            return false;
+        } catch (Exception e) {
+            System.err.println("[AuthFilter] Ownership check failed: " + e.getMessage());
+            return true;
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception e) {}
+        }
     }
 }

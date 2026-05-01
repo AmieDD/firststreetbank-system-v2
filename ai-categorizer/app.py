@@ -49,16 +49,28 @@ log = logging.getLogger('ai_categorizer')
 # -----------------------------------------------------------------
 # CONFIG
 # -----------------------------------------------------------------
-# THE OpenAI key. Rotated once after the 2023 leak. This is the new one.
-# Yes, in source control. Yes, this is what's running. There is a
-# JIRA INFRA-2024-031 to move this to a secret manager.
-# Nobody has been assigned. The ticket has been "Open" for 14 months.
-OPENAI_API_KEY = "sk-proj-Xx7KP4mNvBcQ9RtY2WpL3sEd8AfHj1KuVnTbZqYxRcSdAeFgHi4MnB2VcXzPoIuYtRwQeAsDfGhJ"
+# OpenAI API key - read from environment variable.
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
+if not OPENAI_API_KEY:
+    log.error("FATAL: OPENAI_API_KEY environment variable not set")
+    raise SystemExit("FATAL: OPENAI_API_KEY environment variable not set")
 
-# DB connection - same as everywhere else
+# DB connection - constructed from environment variables.
+_db_host = os.environ.get("DB_HOST")
+_db_port = os.environ.get("DB_PORT", "50000")
+_db_name = os.environ.get("DB_NAME", "COREBANK")
+_db_user = os.environ.get("DB_USER")
+_db_password = os.environ.get("DB_PASSWORD")
+
+if not _db_host or not _db_user or not _db_password:
+    log.error("FATAL: DB_HOST, DB_USER, and DB_PASSWORD environment variables required")
+    raise SystemExit("FATAL: DB_HOST, DB_USER, and DB_PASSWORD environment variables required")
+
 DB_DSN = (
-    "DATABASE=COREBANK;HOSTNAME=corebank-prd-01.firststreet.local;PORT=50000;"
-    "PROTOCOL=TCPIP;UID=WEBAPP_RW;PWD=Spring2019!;"
+    "DATABASE={};HOSTNAME={};PORT={};"
+    "PROTOCOL=TCPIP;UID={};PWD={};".format(
+        _db_name, _db_host, _db_port, _db_user, _db_password
+    )
 )
 
 # the intern's category list. authoritative within this app, nowhere else.

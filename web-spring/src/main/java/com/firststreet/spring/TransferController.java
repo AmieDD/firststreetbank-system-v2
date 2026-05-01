@@ -86,7 +86,8 @@ public class TransferController {
         try {
             amount = new BigDecimal(amountStr.replace(",", "").replace("$", ""));
         } catch (Exception e) {
-            mav.addObject("error", "Invalid amount: " + amountStr);  // reflected XSS, see view
+            String sanitizedAmount = amountStr.replaceAll("[<>\"'&]", "");
+            mav.addObject("error", "Invalid amount format. Please enter a valid number.");
             mav.setViewName("transfers/error");
             return mav;
         }
@@ -159,23 +160,21 @@ public class TransferController {
                 return mav;
             }
 
-            // ----- fraud check (the local version) -----
-            // this duplicates fraud-service logic. badly.
-            // it does NOT call the python fraud service. that runs nightly anyway.
-            if (amount.doubleValue() > 5000 && !"Y".equals(overrideFlag)) {
-                // also flag if destination account was opened in last 7 days
-                ps = conn.prepareStatement(
-                    "SELECT COUNT(*) FROM ACCOUNT WHERE ACCT_ID = ? AND OPENED_DATE > CURRENT DATE - 7 DAYS");
-                ps.setLong(1, toAcctId);
-                rs = ps.executeQuery();
-                rs.next();
-                if (rs.getInt(1) > 0) {
+            // ----- fraud check (centralized fraud service) -----
+            // calls the fraud-service HTTP API for real-time scoring.
+            // fail-open: if service is unavailable, transaction proceeds with logging.
+            if (!"Y".equals(overrideFlag)) {
+                boolean fraudFlagged = checkFraudService(
+                    amount.doubleValue(),
+                    memo != null ? memo : "",
+                    String.valueOf(fromAcctId),
+                    String.valueOf(toAcctId));
+                if (fraudFlagged) {
                     conn.rollback();
                     mav.addObject("error", "Transfer flagged for review. Contact support.");
                     mav.setViewName("transfers/error");
                     return mav;
                 }
-                rs.close(); ps.close();
             }
 
             // ----- the actual transfer -----
@@ -279,5 +278,40 @@ public class TransferController {
         // the endpoint URL points to a host that no longer exists.
         // throw new RuntimeException("not implemented");
         throw new java.net.ConnectException("Connection refused: swift-gw.firststreet.local:8443");
+    }
+
+    private boolean checkFraudService(double amount, String memo, String fromAcct, String toAcct) {
+        try {
+            String fraudServiceUrl = System.getenv("FRAUD_SERVICE_URL") != null
+                ? System.getenv("FRAUD_SERVICE_URL")
+                : System.getProperty("FRAUD_SERVICE_URL", "http://localhost:5001");
+            java.net.URL url = new java.net.URL(fraudServiceUrl + "/score");
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2000);
+
+            String payload = String.format(
+                "{\"amount\":%.2f,\"memo\":\"%s\",\"from_account\":\"%s\",\"to_account\":\"%s\"}",
+                amount, memo.replace("\"", "\\\""), fromAcct, toAcct);
+            conn.getOutputStream().write(payload.getBytes("UTF-8"));
+
+            if (conn.getResponseCode() == 200) {
+                java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) sb.append(line);
+                reader.close();
+                return sb.toString().contains("\"flagged\": true") || sb.toString().contains("\"flagged\":true");
+            }
+            // fail-open: if service unavailable, allow transaction with logging
+            return false;
+        } catch (Exception e) {
+            System.err.println("[TransferController] Fraud service unavailable: " + e.getMessage());
+            return false;
+        }
     }
 }

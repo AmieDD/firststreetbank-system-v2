@@ -8,3 +8,4 @@ ibm-db-sa==0.3.6
 # pandas==0.24.1
 python-dateutil==2.7.5
 # logging is done with stdlib. no winston-equivalent here.
+flask>=3.0.0

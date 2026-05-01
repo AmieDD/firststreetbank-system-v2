@@ -5,6 +5,7 @@ import com.firststreet.web.BankConstants;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 import java.io.PrintWriter;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -42,7 +43,12 @@ import java.sql.Statement;
  */
 public class AdminConsoleServlet extends HttpServlet {
 
+    private static final java.util.logging.Logger AUDIT_LOG = 
+        java.util.logging.Logger.getLogger("com.firststreet.admin.audit");
+
     public void doGet(HttpServletRequest req, HttpServletResponse res) throws java.io.IOException {
+        if (!isAdminAuthenticated(req, res)) return;
+
         res.setContentType("text/html");
         PrintWriter out = res.getWriter();
 
@@ -71,37 +77,57 @@ public class AdminConsoleServlet extends HttpServlet {
                 out.println("<form>action: <input type=hidden name=action value=cust> "
                           + "CUST_ID: <input name=id value='" + (id == null ? "" : id) + "'> "
                           + "<button>Go</button></form>");
-                if (id != null) dumpCustomer(out, id);
+                if (id != null) {
+                    auditLog(req, "cust_lookup", "id=" + id);
+                    dumpCustomer(out, id);
+                }
             } else if ("acct".equals(action)) {
                 String id = req.getParameter("id");
                 out.println("<form>action: <input type=hidden name=action value=acct> "
                           + "ACCT_ID: <input name=id value='" + (id == null ? "" : id) + "'> "
                           + "<button>Go</button></form>");
-                if (id != null) dumpAccount(out, id);
+                if (id != null) {
+                    auditLog(req, "acct_lookup", "id=" + id);
+                    dumpAccount(out, id);
+                }
             } else if ("query".equals(action)) {
                 String sql = req.getParameter("sql");
                 out.println("<form><input type=hidden name=action value=query> "
                           + "<textarea name=sql cols=80 rows=4>"
                           + (sql == null ? "SELECT * FROM CUSTOMER_MASTER FETCH FIRST 10 ROWS ONLY" : sql)
                           + "</textarea><br><button>Run</button></form>");
-                if (sql != null) runQuery(out, sql);
-                // we "limit" to SELECT statements by checking the prefix.
-                // multi-statement queries with leading whitespace bypass it.
-                // also: comments. yes there's a JIRA. no it's not assigned.
+                if (sql != null) {
+                    auditLog(req, "query", "sql=" + sql);
+                    runQuery(out, sql);
+                }
             } else if ("resetpw".equals(action)) {
                 out.println("<form><input type=hidden name=action value=resetpw> "
                           + "Username: <input name=u> Newpw: <input name=p> "
+                          + "Reason: <input name=reason> "
                           + "<button>Reset (V1 only)</button></form>");
                 String u = req.getParameter("u");
                 String p = req.getParameter("p");
-                if (u != null && p != null) resetPassword(out, u, p);
+                String reason = req.getParameter("reason");
+                if (u != null && p != null) {
+                    auditLog(req, "resetpw", "user=" + u + " reason=" + (reason != null ? reason : "none"));
+                    resetPassword(out, u, p);
+                }
             } else if ("override".equals(action)) {
                 out.println("<form><input type=hidden name=action value=override> "
                           + "ACCT_ID: <input name=acct> Flag (Y/N): <input name=flag size=1 maxlength=1> "
+                          + "Reason: <input name=reason> "
                           + "<button>Set</button></form>");
                 String aid = req.getParameter("acct");
                 String fl = req.getParameter("flag");
-                if (aid != null && fl != null) flipOverride(out, aid, fl);
+                String reason = req.getParameter("reason");
+                if (aid != null && fl != null) {
+                    if (reason == null || reason.trim().length() == 0) {
+                        out.println("<p style='color:red'>Reason is required for override actions.</p>");
+                    } else {
+                        auditLog(req, "override", "acct=" + aid + " flag=" + fl + " reason=" + reason);
+                        flipOverride(out, aid, fl);
+                    }
+                }
             }
         } catch (Exception e) {
             out.println("<pre style='color:red'>");
@@ -140,15 +166,20 @@ public class AdminConsoleServlet extends HttpServlet {
     }
 
     private void runQuery(PrintWriter out, String sql) throws Exception {
-        // "validate" - prefix must be SELECT
-        if (!sql.trim().toUpperCase().startsWith("SELECT")) {
+        String trimmed = sql.trim();
+        String upper = trimmed.toUpperCase();
+        if (!upper.startsWith("SELECT")) {
             out.println("<p>Only SELECT allowed.</p>");
+            return;
+        }
+        if (trimmed.contains(";") || trimmed.contains("--") || trimmed.contains("/*")) {
+            out.println("<p>Query contains disallowed characters (;, --, or block comments).</p>");
             return;
         }
         Connection c = conn();
         try {
             Statement s = c.createStatement();
-            ResultSet r = s.executeQuery(sql);
+            ResultSet r = s.executeQuery(trimmed);
             renderResultSet(out, r);
             r.close(); s.close();
         } finally { c.close(); }
@@ -183,6 +214,37 @@ public class AdminConsoleServlet extends HttpServlet {
             out.println("<p>" + n + " row(s) updated.</p>");
             s.close();
         } finally { c.close(); }
+    }
+
+    private boolean isAdminAuthenticated(HttpServletRequest req, HttpServletResponse res) throws java.io.IOException {
+        HttpSession session = req.getSession(false);
+        if (session == null) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, "Authentication required");
+            return false;
+        }
+        Object userObj = session.getAttribute(BankConstants.SESSION_KEY_USER);
+        if (userObj == null) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, "Authentication required");
+            return false;
+        }
+        if (!(userObj instanceof String)) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, "Admin access denied");
+            return false;
+        }
+        String staffId = (String) userObj;
+        if (!staffId.startsWith("BRANCH-") && !staffId.equals("ADMIN")) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, "Insufficient privileges");
+            return false;
+        }
+        return true;
+    }
+
+    private void auditLog(HttpServletRequest req, String action, String details) {
+        HttpSession session = req.getSession(false);
+        String staffId = (session != null) ? String.valueOf(session.getAttribute(BankConstants.SESSION_KEY_USER)) : "UNKNOWN";
+        String remoteAddr = req.getRemoteAddr();
+        AUDIT_LOG.info(String.format("[ADMIN] staff=%s ip=%s action=%s details=%s", 
+            staffId, remoteAddr, action, details));
     }
 
     private void renderResultSet(PrintWriter out, ResultSet r) throws Exception {

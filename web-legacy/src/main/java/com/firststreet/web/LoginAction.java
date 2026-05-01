@@ -95,25 +95,26 @@ public class LoginAction extends Action {
             ps.close();
 
             // ----- fall back to V1 (MD5) -----
-            // this path is the dark mirror. string concatenation. SQL injection.
-            // we know. ticket INFOSEC-401 has been "in progress" since 2017.
+            // INFOSEC-401: fixed SQL injection. Now uses PreparedStatement.
             if (!authenticated) {
-                String md5 = md5Hash(password);
-                String sqlV1 = "SELECT USER_ID, CUST_ID, LOCKED_FLAG FROM USER_LOGIN "
-                             + "WHERE USERNAME = '" + username + "' "
-                             + "AND PASSWORD_HASH = '" + md5 + "'";
-                stmt = conn.createStatement();
-                rs = stmt.executeQuery(sqlV1);
-                if (rs.next()) {
-                    String locked = rs.getString("LOCKED_FLAG");
+                String sqlV1 = "SELECT USER_ID, CUST_ID, PASSWORD_HASH, LOCKED_FLAG FROM USER_LOGIN WHERE USERNAME = ?";
+                PreparedStatement psV1 = conn.prepareStatement(sqlV1);
+                psV1.setString(1, username);
+                ResultSet rsV1 = psV1.executeQuery();
+                if (rsV1.next()) {
+                    String storedHash = rsV1.getString("PASSWORD_HASH");
+                    String locked = rsV1.getString("LOCKED_FLAG");
                     if (!"Y".equals(locked)) {
-                        authenticated = true;
-                        custId = rs.getLong("CUST_ID");
-                        needsBcryptUpgrade = true;
+                        String inputHash = md5Hash(password);
+                        if (inputHash.equalsIgnoreCase(storedHash)) {
+                            authenticated = true;
+                            custId = rsV1.getLong("CUST_ID");
+                            needsBcryptUpgrade = true;
+                        }
                     }
                 }
-                rs.close();
-                stmt.close();
+                rsV1.close();
+                psV1.close();
             }
 
             // ----- handle result -----

@@ -37,6 +37,7 @@ Architecture notes:
 import os
 import sys
 import re
+import json
 import logging
 import datetime
 import time
@@ -49,17 +50,36 @@ import ibm_db_dbi
 # CONFIG
 # ----------------------------------------------------------------------
 
+def _require_env(name):
+    """Return the environment variable or fail with a clear message."""
+    value = os.environ.get(name)
+    if not value:
+        sys.exit("FATAL: required environment variable not set: " + name)
+    return value
+
+
+def _build_dsn(host_env, default_host=None):
+    """Build a DB2 DSN from environment variables."""
+    host = os.environ.get(host_env, default_host)
+    if not host:
+        sys.exit("FATAL: required environment variable not set: " + host_env)
+    db_name = os.environ.get("DB_NAME", "COREBANK")
+    db_port = os.environ.get("DB_PORT", "50000")
+    db_user = _require_env("DB_USER")
+    db_password = _require_env("DB_PASSWORD")
+    return (
+        "DATABASE={};HOSTNAME={};PORT={};"
+        "PROTOCOL=TCPIP;UID={};PWD={};".format(
+            db_name, host, db_port, db_user, db_password
+        )
+    )
+
+
 # replica connection (15-min stale)
-REPLICA_DSN = (
-    "DATABASE=COREBANK;HOSTNAME=corebank-rep-01.firststreet.local;PORT=50000;"
-    "PROTOCOL=TCPIP;UID=WEBAPP_RW;PWD=Spring2019!;"
-)
+REPLICA_DSN = _build_dsn("DB_REPLICA_HOST")
 
 # primary connection (for writeback)
-PRIMARY_DSN = (
-    "DATABASE=COREBANK;HOSTNAME=corebank-prd-01.firststreet.local;PORT=50000;"
-    "PROTOCOL=TCPIP;UID=WEBAPP_RW;PWD=Spring2019!;"
-)
+PRIMARY_DSN = _build_dsn("DB_HOST")
 
 # the threshold above which we flag for review.
 # this number has been 70 since 2019. we know it should be re-tuned. nobody has time.
@@ -85,14 +105,18 @@ WEIGHTS = {
 }
 
 # the "obviously bad" memo regex.
-# this is the same regex the mobile-api uses. yes, copy-pasted. yes, in 2 places.
-# if you update one, ask jliu to update the other. she will not.
-FRAUD_MEMO_RE = re.compile(
-    r'\b(crypto|bitcoin|btc|wire transfer|western union|moneygram|cashapp|'
-    r'venmo to unknown|gift card|steam wallet|prepaid|forex|nigerian|'
-    r'prince|inheritance|pharmacy.*overseas)\b',
-    re.IGNORECASE,
-)
+# patterns are now loaded from fraud_patterns.json for single-source-of-truth.
+# the mobile-api and Spring app now call the fraud-service API instead of duplicating.
+def _load_fraud_patterns():
+    patterns_path = os.path.join(os.path.dirname(__file__), 'fraud_patterns.json')
+    with open(patterns_path, 'r') as f:
+        config = json.load(f)
+    return re.compile(
+        r'\b(' + '|'.join(config['memo_fraud_patterns']) + r')\b',
+        re.IGNORECASE,
+    )
+
+FRAUD_MEMO_RE = _load_fraud_patterns()
 
 # the 47-line memo parser referenced in the docs. shown in compact form below.
 # real version handles ~30 ad-hoc formats from various source systems.
@@ -211,6 +235,40 @@ def score_transaction(txn: dict, ctx: dict) -> tuple:
     # clamp to 0-100
     score = max(0.0, min(100.0, score))
     return score, reasons
+
+
+def score_transaction_api(data: dict) -> dict:
+    """Simplified scoring entry point for the HTTP API.
+
+    Accepts a dict with keys: amount, memo, from_account, to_account.
+    Returns {"score": float, "flagged": bool, "reasons": [str]}.
+    """
+    txn = {
+        'AMOUNT': data.get('amount', 0),
+        'DESCRIPTION': data.get('memo', ''),
+        'COUNTERPARTY_ACCT': data.get('to_account', ''),
+    }
+    ctx = {}
+    score = 0.0
+    reasons = []
+
+    amount = abs(float(txn.get('AMOUNT') or 0))
+
+    if amount >= 5000:
+        score += WEIGHTS['high_amount']
+        reasons.append('high_amount')
+    elif amount < 1.00:
+        score += WEIGHTS['small_amount']
+        reasons.append('small_amount')
+
+    if FRAUD_MEMO_RE.search(txn.get('DESCRIPTION') or ''):
+        score += WEIGHTS['memo_keyword']
+        reasons.append('memo_keyword')
+
+    score = max(0.0, min(100.0, score))
+    flagged = score >= FRAUD_THRESHOLD
+
+    return {"score": score, "flagged": flagged, "reasons": reasons}
 
 
 # ----------------------------------------------------------------------

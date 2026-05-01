@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "last_updated": "2026-04-30",
+  "memo_fraud_patterns": [
+    "crypto", "bitcoin", "btc", "wire transfer", "western union",
+    "moneygram", "cashapp", "venmo to unknown", "gift card",
+    "steam wallet", "prepaid", "forex", "nigerian", "prince",
+    "inheritance", "pharmacy.*overseas"
+  ]
+}

@@ -60,100 +60,100 @@ Remediate critical security vulnerabilities, externalize credentials, establish 
 
 ## Implementation Checklist
 
-### [ ] Implementation Phase 1: P0 Security — SQL Injection Fix
+### [x] Implementation Phase 1: P0 Security — SQL Injection Fix
 
 <!-- parallelizable: true -->
 
-* [ ] Step 1.1: Parameterize V1 login SQL query in LoginAction.java
+* [x] Step 1.1: Parameterize V1 login SQL query in LoginAction.java
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 17-47)
-* [ ] Step 1.2: Validate fix compiles and V1 auth path still functions
+* [x] Step 1.2: Validate fix compiles and V1 auth path still functions
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 49-58)
 
-### [ ] Implementation Phase 2: P0 Security — Admin Console Authentication
+### [x] Implementation Phase 2: P0 Security — Admin Console Authentication
 
 <!-- parallelizable: true -->
 
-* [ ] Step 2.1: Add session-based authentication check to AdminConsoleServlet
+* [x] Step 2.1: Add session-based authentication check to AdminConsoleServlet
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 62-97)
-* [ ] Step 2.2: Add audit logging for all admin actions
+* [x] Step 2.2: Add audit logging for all admin actions
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 99-118)
-* [ ] Step 2.3: Restrict admin to authenticated branch staff with role check
+* [x] Step 2.3: Restrict admin to authenticated branch staff with role check
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 120-135)
 
-### [ ] Implementation Phase 3: P0 Security — Credential Removal from Source
+### [x] Implementation Phase 3: P0 Security — Credential Removal from Source
 
 <!-- parallelizable: true -->
 
-* [ ] Step 3.1: Remove production credentials from .env.example (replace with placeholders)
+* [x] Step 3.1: Remove production credentials from .env.example (replace with placeholders)
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 139-158)
-* [ ] Step 3.2: Refactor BankConstants.java to read DB credentials from system properties
+* [x] Step 3.2: Refactor BankConstants.java to read DB credentials from system properties
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 160-195)
-* [ ] Step 3.3: Refactor mobile-api/server.js to read credentials from environment
+* [x] Step 3.3: Refactor mobile-api/server.js to read credentials from environment
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 197-230)
-* [ ] Step 3.4: Refactor fraud-service/fraud_score.py to read credentials from environment
+* [x] Step 3.4: Refactor fraud-service/fraud_score.py to read credentials from environment
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 232-258)
-* [ ] Step 3.5: Refactor ai-categorizer/app.py to read credentials from environment
+* [x] Step 3.5: Refactor ai-categorizer/app.py to read credentials from environment
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 260-290)
-* [ ] Step 3.6: Refactor applicationContext.xml to use property placeholders
+* [x] Step 3.6: Refactor applicationContext.xml to use property placeholders
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 292-315)
-* [ ] Step 3.7: Refactor batch/run_nightly.sh to read credentials from environment
+* [x] Step 3.7: Refactor batch/run_nightly.sh to read credentials from environment
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 317-340)
 
-### [ ] Implementation Phase 4: P1 Security — Authorization and Token Hardening
+### [x] Implementation Phase 4: P1 Security — Authorization and Token Hardening
 
 <!-- parallelizable: false -->
 
-* [ ] Step 4.1: Add account ownership verification to AuthFilter
+* [x] Step 4.1: Add account ownership verification to AuthFilter
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 344-380)
-* [ ] Step 4.2: Add JWT expiration to mobile-api token generation
+* [x] Step 4.2: Add JWT expiration to mobile-api token generation
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 382-415)
-* [ ] Step 4.3: Fix reflected XSS in TransferController error view
+* [x] Step 4.3: Fix reflected XSS in TransferController error view
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 417-435)
-* [ ] Step 4.4: Update npm dependencies to resolve critical CVEs
+* [x] Step 4.4: Update npm dependencies to resolve critical CVEs
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 437-460)
 
-### [ ] Implementation Phase 5: Engineering Lifecycle Foundations
+### [x] Implementation Phase 5: Engineering Lifecycle Foundations
 
 <!-- parallelizable: true -->
 
-* [ ] Step 5.1: Create ADR folder with initial decision records
+* [x] Step 5.1: Create ADR folder with initial decision records
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 464-505)
-* [ ] Step 5.2: Create GitHub Actions CI workflow (lint + dependency scan)
+* [x] Step 5.2: Create GitHub Actions CI workflow (lint + dependency scan)
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 507-555)
-* [ ] Step 5.3: Update docs/README.md to reflect actual architecture
+* [x] Step 5.3: Update docs/README.md to reflect actual architecture
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 557-595)
-* [ ] Step 5.4: Update docs/runbook.md to remove contradictions
+* [x] Step 5.4: Update docs/runbook.md to remove contradictions
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 597-625)
-* [ ] Step 5.5: Remove dead code (routes/accounts.js) and update test
+* [x] Step 5.5: Remove dead code (routes/accounts.js) and update test
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 627-645)
 
-### [ ] Implementation Phase 6: Fraud Service Consolidation
+### [x] Implementation Phase 6: Fraud Service Consolidation
 
 <!-- parallelizable: false -->
 
-* [ ] Step 6.1: Extract shared fraud regex into configuration file
+* [x] Step 6.1: Extract shared fraud regex into configuration file
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 649-680)
-* [ ] Step 6.2: Add real-time HTTP scoring endpoint to fraud-service
+* [x] Step 6.2: Add real-time HTTP scoring endpoint to fraud-service
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 682-720)
-* [ ] Step 6.3: Replace inline fraud check in TransferController with service call
+* [x] Step 6.3: Replace inline fraud check in TransferController with service call
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 722-750)
-* [ ] Step 6.4: Replace regex fraud check in mobile-api with service call
+* [x] Step 6.4: Replace regex fraud check in mobile-api with service call
   * Details: .copilot-tracking/details/2026-04-30/repo-modernization-details.md (Lines 752-775)
 
-### [ ] Implementation Phase 7: Validation
+### [x] Implementation Phase 7: Validation
 
 <!-- parallelizable: false -->
 
-* [ ] Step 7.1: Run full project validation
+* [x] Step 7.1: Run full project validation
   * Verify all Java compilation (Ant for legacy, Maven for Spring)
   * Verify Node.js starts without credential errors (with env vars set)
   * Verify Python services start without credential errors (with env vars set)
   * Run existing mocha tests
   * Run GitHub Actions workflow locally (act or equivalent)
-* [ ] Step 7.2: Fix minor validation issues
+* [x] Step 7.2: Fix minor validation issues
   * Iterate on compilation errors and configuration issues
   * Apply fixes directly when corrections are straightforward
-* [ ] Step 7.3: Report blocking issues
+* [x] Step 7.3: Report blocking issues
   * Document issues requiring additional research (e.g., mainframe FTP replacement)
   * Provide next steps for items deferred to future phases
   * Flag if credential rotation requires production coordination

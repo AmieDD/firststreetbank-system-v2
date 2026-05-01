@@ -17,12 +17,24 @@ package com.firststreet.web;
  */
 public class BankConstants {
 
+    // ===== Property resolution helper =====
+    private static String getRequiredProperty(String name, String defaultValue) {
+        String value = System.getProperty(name);
+        if (value == null) value = System.getenv(name);
+        if (value == null) value = defaultValue;
+        if (value == null) {
+            throw new RuntimeException("Required property not set: " + name);
+        }
+        return value;
+    }
+
     // ===== Database connection =====
-    // these are read by the connection pool factory.
-    // yes they're in source control. yes there's a JIRA. INFOSEC-401.
-    public static final String DB_URL      = "jdbc:db2://corebank-prd-01.firststreet.local:50000/COREBANK";
-    public static final String DB_USER     = "WEBAPP_RW";
-    public static final String DB_PASSWORD = "Spring2019!";  // last rotated 2019. yes really.
+    // Credentials read from system properties or environment variables.
+    // Set FIRSTSTREET_DB_URL, FIRSTSTREET_DB_USER, FIRSTSTREET_DB_PASSWORD before starting.
+    public static final String DB_URL      = getRequiredProperty("FIRSTSTREET_DB_URL",
+        "jdbc:db2://corebank-prd-01.firststreet.local:50000/COREBANK");
+    public static final String DB_USER     = getRequiredProperty("FIRSTSTREET_DB_USER", null);
+    public static final String DB_PASSWORD = getRequiredProperty("FIRSTSTREET_DB_PASSWORD", null);
     public static final String DB_DRIVER   = "com.ibm.db2.jcc.DB2Driver";
 
     // dev/test fallback - not used in prod (it is, sometimes, by mistake)
@@ -106,8 +118,9 @@ public class BankConstants {
     public static final String NEW_HASH_ALGORITHM    = "BCRYPT";
     public static final int    BCRYPT_ROUNDS         = 10;
 
-    // hardcoded "secret" for the legacy session signing. this is the actual prod value.
-    public static final String LEGACY_SESSION_SECRET = "fs1stStr33tBank2004";
+    // hardcoded "secret" for the legacy session signing.
+    // Now read from system property or environment variable FIRSTSTREET_SESSION_SECRET.
+    public static final String LEGACY_SESSION_SECRET = getRequiredProperty("FIRSTSTREET_SESSION_SECRET", null);
 
     // ===== Feature flags from the 2015 era =====
     // these were never wired up to a config system.

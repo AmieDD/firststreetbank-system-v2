@@ -20,17 +20,25 @@
                            http://www.springframework.org/schema/spring-beans-2.5.xsd">
 
     <!-- ====================================================== -->
+    <!-- PROPERTY PLACEHOLDER                                   -->
+    <!-- ====================================================== -->
+    <!-- Resolves ${...} placeholders from system properties     -->
+    <!-- and environment variables.                              -->
+    <bean class="org.springframework.beans.factory.config.PropertyPlaceholderConfigurer">
+        <property name="systemPropertiesModeName" value="SYSTEM_PROPERTIES_MODE_OVERRIDE"/>
+        <property name="searchSystemEnvironment" value="true"/>
+    </bean>
+
+    <!-- ====================================================== -->
     <!-- DATA SOURCE                                             -->
     <!-- ====================================================== -->
     <!-- Apache Commons DBCP 1.2.2. EOL. We know.                -->
     <bean id="dataSource" class="org.apache.commons.dbcp.BasicDataSource"
           destroy-method="close">
         <property name="driverClassName" value="com.ibm.db2.jcc.DB2Driver"/>
-        <property name="url" value="jdbc:db2://corebank-prd-01.firststreet.local:50000/COREBANK"/>
-        <property name="username" value="WEBAPP_RW"/>
-        <!-- yes the password is in the XML. yes also in BankConstants.java.
-             they sometimes drift. -->
-        <property name="password" value="Spring2019!"/>
+        <property name="url" value="${FIRSTSTREET_DB_URL}"/>
+        <property name="username" value="${FIRSTSTREET_DB_USER}"/>
+        <property name="password" value="${FIRSTSTREET_DB_PASSWORD}"/>
         <property name="initialSize" value="5"/>
         <property name="maxActive" value="20"/>
         <!-- testOnBorrow disabled because "it was slow". leaks stale connections. -->

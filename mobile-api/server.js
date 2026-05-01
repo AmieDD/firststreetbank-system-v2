@@ -28,7 +28,9 @@ var bcrypt      = require('bcrypt');
 var moment      = require('moment');
 var winston     = require('winston');
 var _           = require('lodash');
-var uuid        = require('node-uuid');
+var uuid        = require('uuid');
+var http        = require('http');
+var url         = require('url');
 
 var app = express();
 app.use(bodyParser.json({ limit: '50mb' }));   // 50mb because somebody was uploading deposits as base64. yes really.
@@ -38,23 +40,36 @@ app.use(bodyParser.urlencoded({ extended: true }));
 // CONFIG
 // =====================================================================
 
-// JWT secret. Yes, hardcoded. Yes, in source control.
-// Yes, this is what's running in production. INFOSEC-2015-04.
-var JWT_SECRET = 'fs-mobile-2014-derek-was-here';
+// JWT secret - must be set via environment variable.
+var JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+    console.error('FATAL: JWT_SECRET environment variable not set');
+    process.exit(1);
+}
 
-// the connection string. credentials ALSO hardcoded.
-// note these are the same creds as the Java web app. one shared role for everything.
-var DB_CONN_STRING =
-    'DATABASE=COREBANK;HOSTNAME=corebank-prd-01.firststreet.local;PORT=50000;' +
-    'PROTOCOL=TCPIP;UID=WEBAPP_RW;PWD=Spring2019!;';
+// Database connection string constructed from environment variables.
+var DB_CONN_STRING = 'DATABASE=' + (process.env.DB_NAME || 'COREBANK') + ';' +
+    'HOSTNAME=' + (process.env.DB_HOST || 'localhost') + ';' +
+    'PORT=' + (process.env.DB_PORT || '50000') + ';' +
+    'PROTOCOL=TCPIP;' +
+    'UID=' + process.env.DB_USER + ';' +
+    'PWD=' + process.env.DB_PASSWORD + ';';
+
+if (!process.env.DB_USER || !process.env.DB_PASSWORD) {
+    console.error('FATAL: DB_USER and DB_PASSWORD environment variables required');
+    process.exit(1);
+}
 
 // the magic header the Spring TransferController checks for.
 // if mobile-api needs to call back into the web app, this bypasses CSRF.
-var MOBILE_BRIDGE_TOKEN = 'mobile-bridge-2014-internal-only';
+var MOBILE_BRIDGE_TOKEN = process.env.MOBILE_BRIDGE_TOKEN;
+if (!MOBILE_BRIDGE_TOKEN) {
+    console.error('FATAL: MOBILE_BRIDGE_TOKEN environment variable not set');
+    process.exit(1);
+}
 
-// fraud regex. parses transaction memos. 47 lines in the real version.
-// matches "obviously bad" merchant names from a 2017 incident.
-var FRAUD_MEMO_REGEX = /\b(crypto|bitcoin|btc|wire transfer|western union|moneygram|cashapp|venmo to unknown|gift card|steam wallet|prepaid|forex|nigerian|prince|inheritance|pharmacy.*overseas)\b/i;
+// fraud check now delegates to the centralized fraud-service API.
+var FRAUD_SERVICE_URL = process.env.FRAUD_SERVICE_URL || 'http://localhost:5001';
 
 // =====================================================================
 // LOGGING
@@ -72,7 +87,8 @@ var logger = new winston.Logger({
 // AUTH MIDDLEWARE
 // =====================================================================
 // validates the JWT bearer token and looks up the device.
-// note: tokens never expire. that's intentional (in 2014). it is bad now.
+var MIGRATION_CUTOFF = process.env.TOKEN_MIGRATION_CUTOFF || '2026-07-30';
+
 function requireAuth(req, res, next) {
     var auth = req.headers['authorization'];
     if (!auth || !auth.match(/^Bearer /)) {
@@ -80,11 +96,23 @@ function requireAuth(req, res, next) {
     }
     var token = auth.replace(/^Bearer /, '');
     jwt.verify(token, JWT_SECRET, function (err, decoded) {
+        if (err && err.name === 'TokenExpiredError') {
+            return res.status(401).json({ error: 'token_expired', message: 'Please log in again' });
+        }
         if (err) {
+            // For legacy tokens without exp, check migration cutoff
+            if (new Date() < new Date(MIGRATION_CUTOFF)) {
+                jwt.verify(token, JWT_SECRET, { ignoreExpiration: true }, function (err2, decoded2) {
+                    if (err2) return res.status(401).json({ error: 'bad_token' });
+                    req.custId = decoded2.cust_id;
+                    req.deviceId = decoded2.device_id;
+                    logger.warn('Legacy token without expiration used: cust_id=' + decoded2.cust_id);
+                    next();
+                });
+                return;
+            }
             return res.status(401).json({ error: 'bad_token', detail: err.message });
         }
-        // we trust the decoded.cust_id. we do not re-check the device is still enrolled.
-        // if a customer un-enrolls a device the token still works. forever.
         req.custId = decoded.cust_id;
         req.deviceId = decoded.device_id;
         next();
@@ -164,11 +192,12 @@ app.post('/api/v1/login', function (req, res) {
             );
         }
 
-        // issue token. no expiry.
+        // issue token with expiration.
+        var TOKEN_EXPIRY = process.env.TOKEN_EXPIRY_DAYS || '30';
         var token = jwt.sign(
             { cust_id: authedCustId, device_id: deviceId, iat: Math.floor(Date.now() / 1000) },
-            JWT_SECRET
-            // NB: no expiresIn. tokens are forever.
+            JWT_SECRET,
+            { expiresIn: TOKEN_EXPIRY + 'd' }
         );
 
         res.json({
@@ -265,32 +294,68 @@ app.post('/api/v1/transfer', requireAuth, function (req, res) {
 });
 
 // =====================================================================
-// FRAUD CHECK (the regex)
+// FRAUD CHECK (centralized service call)
 // =====================================================================
-// called inline from the mobile UI before submitting a transfer.
-// the actual fraud service (python) doesn't run in real time so we do this.
+// calls the fraud-service HTTP API for real-time scoring.
+// fail-open: if service unavailable, returns not flagged.
+function checkFraudService(amount, memo, fromAcct, toAcct, callback) {
+    var parsed = url.parse(FRAUD_SERVICE_URL);
+    var payload = JSON.stringify({
+        amount: amount,
+        memo: memo,
+        from_account: fromAcct,
+        to_account: toAcct
+    });
+
+    var options = {
+        hostname: parsed.hostname,
+        port: parsed.port || 5001,
+        path: '/score',
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(payload)
+        },
+        timeout: 2000
+    };
+
+    var req = http.request(options, function(res) {
+        var body = '';
+        res.on('data', function(chunk) { body += chunk; });
+        res.on('end', function() {
+            try {
+                var result = JSON.parse(body);
+                callback(null, result);
+            } catch (e) {
+                callback(null, { flagged: false, reasons: [] }); // fail-open
+            }
+        });
+    });
+
+    req.on('error', function(e) {
+        logger.warn('Fraud service unavailable: ' + e.message);
+        callback(null, { flagged: false, reasons: [] }); // fail-open
+    });
+
+    req.on('timeout', function() {
+        req.destroy();
+        logger.warn('Fraud service timeout');
+        callback(null, { flagged: false, reasons: [] }); // fail-open
+    });
+
+    req.write(payload);
+    req.end();
+}
+
 app.post('/api/v1/fraud-check', requireAuth, function (req, res) {
     var memo = req.body.memo || '';
     var amount = parseFloat(req.body.amount) || 0;
-    var flagged = false;
-    var reasons = [];
+    var fromAcct = req.body.from_account || '';
+    var toAcct = req.body.to_account || '';
 
-    if (FRAUD_MEMO_REGEX.test(memo)) {
-        flagged = true;
-        reasons.push('memo_pattern');
-    }
-    if (amount > 9000) {
-        // structuring detection. set in 2017. has never been tuned.
-        flagged = true;
-        reasons.push('large_amount');
-    }
-    if (amount > 0 && amount < 0.01) {
-        // microtransaction probing - was a thing in 2018
-        flagged = true;
-        reasons.push('micro_amount');
-    }
-
-    res.json({ flagged: flagged, reasons: reasons });
+    checkFraudService(amount, memo, fromAcct, toAcct, function(err, result) {
+        res.json({ flagged: result.flagged, reasons: result.reasons || [] });
+    });
 });
 
 // =====================================================================

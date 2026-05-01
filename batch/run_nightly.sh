@@ -23,6 +23,16 @@
 
 set -u  # but NOT set -e. don't add -e. trust me.
 
+# -----------------------------------------------------------
+# Fail-fast: required environment variables
+# -----------------------------------------------------------
+: "${MAINFRAME_FTP_USER:?FATAL: MAINFRAME_FTP_USER not set}"
+: "${MAINFRAME_FTP_PASS:?FATAL: MAINFRAME_FTP_PASS not set}"
+: "${MAINFRAME_FTP_HOST:?FATAL: MAINFRAME_FTP_HOST not set}"
+: "${DB_USER:?FATAL: DB_USER not set}"
+: "${DB_PASSWORD:?FATAL: DB_PASSWORD not set}"
+: "${DB_NAME:=COREBANK}"
+
 LOG_DIR=/var/log/firststreet/nightly
 LOG_FILE=$LOG_DIR/$(date +%Y%m%d).log
 mkdir -p $LOG_DIR
@@ -41,8 +51,8 @@ log "===== nightly batch starting ====="
 log "Step 1: DLYBAL01 starting"
 # this submits to the LPAR via FTP-drop of a JCL deck.
 # yes really. there is no JES API. there is FTP.
-ftp -n corebank-mf.firststreet.local <<EOF >> $LOG_FILE 2>&1
-user batchsubmit B4tch_Submit_2011
+ftp -n $MAINFRAME_FTP_HOST <<EOF >> $LOG_FILE 2>&1
+user $MAINFRAME_FTP_USER $MAINFRAME_FTP_PASS
 put /opt/firststreet/jcl/dlybal01.jcl 'BATCH.JCL(DLYBAL01)'
 quit
 EOF
@@ -63,7 +73,7 @@ fi
 # 2. Interest accrual
 # -----------------------------------------------------------
 log "Step 2: SP_CALC_INTEREST_v3 starting"
-db2 connect to COREBANK user WEBAPP_RW using 'Spring2019!' >> $LOG_FILE 2>&1
+db2 connect to $DB_NAME user $DB_USER using "$DB_PASSWORD" >> $LOG_FILE 2>&1
 db2 "CALL SP_CALC_INTEREST_v3 (CURRENT DATE, NULL, NULL, 'N', ?, ?, ?)" >> $LOG_FILE 2>&1
 INT_STATUS=$?
 if [ $INT_STATUS -ne 0 ]; then
