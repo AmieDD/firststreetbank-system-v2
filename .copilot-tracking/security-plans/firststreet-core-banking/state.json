@@ -1,0 +1,48 @@
+{
+  "projectSlug": "firststreet-core-banking",
+  "securityPlanFile": ".copilot-tracking/security-plans/firststreet-core-banking/security-plan.md",
+  "currentPhase": 5,
+  "entryMode": "from-prd",
+  "bucketsCompleted": ["identity-auth", "data-protection", "network-security", "application-security", "infrastructure-devops", "operations-governance", "messaging-integration"],
+  "standardsMapped": ["identity-auth", "data-protection", "network-security", "application-security", "infrastructure-devops", "operations-governance", "messaging-integration", "ai-ml"],
+  "riskSurfaceStarted": true,
+  "handoffGenerated": { "ado": false, "github": true },
+  "referencesProcessed": [
+    "docs/PRD.md",
+    "web-legacy/src/main/java/com/firststreet/web/LoginAction.java",
+    "web-legacy/src/main/java/com/firststreet/web/BankConstants.java",
+    "web-legacy/src/main/java/com/firststreet/web/AuthFilter.java",
+    "web-legacy/src/main/java/com/firststreet/web/AdminConsoleServlet.java",
+    "web-legacy/src/main/java/com/firststreet/web/Utils.java",
+    "mobile-api/server.js",
+    "mobile-api/routes/accounts.js",
+    "ai-categorizer/app.py",
+    "fraud-service/fraud_score.py",
+    "batch/run_nightly.sh",
+    "db/procs/sp_assess_overdraft_fees.sql",
+    "db/procs/sp_calc_interest_v3.sql",
+    "db/schema/01_schema.sql"
+  ],
+  "nextActions": ["advance-to-phase-6-review-handoff"],
+  "userPreferences": {
+    "autonomyTier": "partial",
+    "backlogTarget": "github",
+    "deploymentModel": "azure"
+  },
+  "raiEnabled": true,
+  "raiScope": "full",
+  "raiTier": "standard",
+  "raiPlannerDispatched": false,
+  "aiComponents": ["openai-llm-integration", "transaction-categorization", "pii-processing"],
+  "backlogHandoff": {
+    "file": ".copilot-tracking/security-plans/firststreet-core-banking/backlog-handoff.md",
+    "totalIssues": 33,
+    "wave1Issues": 15,
+    "wave2Issues": 8,
+    "wave3Issues": 10,
+    "groupedIssues": 9,
+    "individualIssues": 24,
+    "threatsConverted": 60,
+    "generatedAt": "2026-05-02"
+  }
+}
