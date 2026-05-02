@@ -1,0 +1,42 @@
+{
+  "projectSlug": "firststreet-platform-modernization",
+  "ssscPlanFile": ".copilot-tracking/sssc-plans/firststreet-platform-modernization/supply-chain-assessment.md",
+  "currentPhase": 6,
+  "entryMode": "from-prd",
+  "scopingComplete": true,
+  "assessmentComplete": true,
+  "standardsMapped": true,
+  "gapAnalysisComplete": true,
+  "backlogGenerated": true,
+  "handoffGenerated": { "ado": false, "github": true },
+  "context": {
+    "techStack": ["COBOL", "Java 1.4 (Struts/Spring)", "Node.js 8/14 (Express 4.13)", "Python 3.x (Flask)", "Bash"],
+    "packageManagers": ["npm", "pip"],
+    "ciPlatform": "GitHub Actions",
+    "releaseStrategy": "manual deploys, no rollback capability",
+    "deploymentTargets": ["on-prem application servers", "mainframe (COBOL/DB2)", "containers (future state)"],
+    "complianceTargets": ["GLBA", "CCPA/CPRA", "PCI DSS", "SOX", "FFIEC"],
+    "existingSecurityTooling": ["Snyk dashboard (unused)"],
+    "externalIntegrations": ["OpenAI API", "DB2 mainframe (FTP/JCL)"],
+    "sourceControlPlatform": "GitHub",
+    "containerizationStatus": "none (future state planned)",
+    "sbomStatus": "none",
+    "signingStatus": "none",
+    "slsaTargetLevel": "L2"
+  },
+  "referencesProcessed": [
+    ".copilot-tracking/prd-sessions/firststreet-platform-modernization.state.json",
+    "docs/prds/firststreet-platform-modernization.md"
+  ],
+  "artifacts": {
+    "supply-chain-assessment": ".copilot-tracking/sssc-plans/firststreet-platform-modernization/supply-chain-assessment.md",
+    "standards-mapping": ".copilot-tracking/sssc-plans/firststreet-platform-modernization/standards-mapping.md",
+    "gap-analysis": ".copilot-tracking/sssc-plans/firststreet-platform-modernization/gap-analysis.md",
+    "sssc-backlog": ".copilot-tracking/sssc-plans/firststreet-platform-modernization/sssc-backlog.md"
+  },
+  "nextActions": [],
+  "userPreferences": { "autonomyTier": "partial", "backlogFormat": "github" },
+  "ssscEnabled": true,
+  "securityPlannerLink": null,
+  "raiPlannerLink": null
+}
