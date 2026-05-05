@@ -22,9 +22,14 @@
 
 var express     = require('express');
 var bodyParser  = require('body-parser');
-var ibmdb       = require('ibm_db');
+var ibmdb;
+try { ibmdb = require('ibm_db'); } catch(e) {
+    var _dbErr = function() { throw new Error('ibm_db not installed - DB2 unavailable'); };
+    ibmdb = { open: function(connStr, cb) { cb(new Error('ibm_db not installed - DB2 unavailable'), null); }, openSync: _dbErr };
+    console.warn('WARN: ibm_db not installed. DB operations will fail.');
+}
 var jwt         = require('jsonwebtoken');
-var bcrypt      = require('bcrypt');
+var bcrypt      = require('bcryptjs');
 var moment      = require('moment');
 var winston     = require('winston');
 var _           = require('lodash');
@@ -62,7 +67,7 @@ var FRAUD_MEMO_REGEX = /\b(crypto|bitcoin|btc|wire transfer|western union|moneyg
 var logger = new winston.Logger({
     transports: [
         new winston.transports.Console({ level: 'info' }),
-        new winston.transports.File({ filename: '/var/log/firststreet/mobile-api.log', level: 'info' })
+        new winston.transports.File({ filename: process.env.LOG_FILE || './mobile-api.log', level: 'info' })
     ]
 });
 // no log rotation. this file is currently 240GB on prod-mob-01.

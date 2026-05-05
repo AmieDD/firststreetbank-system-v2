@@ -18,12 +18,11 @@
   "dependencies": {
     "express": "4.13.4",
     "body-parser": "1.15.0",
-    "ibm_db": "2.0.1",
     "request": "2.72.0",
     "moment": "2.13.0",
     "lodash": "4.11.2",
     "jsonwebtoken": "5.7.0",
-    "bcrypt": "0.8.5",
+    "bcryptjs": "2.4.3",
     "node-uuid": "1.4.7",
     "winston": "2.2.0",
     "express-session": "1.13.0",
