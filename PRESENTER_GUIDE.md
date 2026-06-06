@@ -9,6 +9,13 @@
 This guide is for **instructors and presenters** who will demo or give talks using this
 brownfield repository. It is not part of the demo itself — it is your preparation reference.
 
+## Demo UI
+
+A live demo UI is available for this repository: [FirstStreet — Core Banking Console](https://amiedd.github.io/firststreetbank-system-v2-ui/).
+
+Use it to give audiences a visual front end for the scenarios described in this guide instead
+of walking through raw source files alone. It pairs well with the suggested demo flows below.
+
 ## What This Repository Is
 
 A simulated 25-year-old retail banking platform ("FirstStreet Savings & Loan") spanning
